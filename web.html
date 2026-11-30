@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Тендеры — мониторинг закупок</title>
+  <style>
+    :root{font-family:Inter,"Segoe UI",Arial,sans-serif;color:#17243a;background:#f5f7fb;line-height:1.5;font-synthesis:none}
+    *{box-sizing:border-box}body{margin:0}button,input,textarea,select{font:inherit}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.55}
+    .topbar{background:#fff;border-bottom:1px solid #e7ebf2}.top-inner{max-width:1440px;margin:auto;padding:16px 32px;display:flex;align-items:center;justify-content:space-between;gap:20px}
+    .brand{display:flex;gap:11px;align-items:center;font-weight:750;letter-spacing:-.03em}.mark{width:36px;height:36px;border-radius:10px;background:#2558de;color:#fff;display:grid;place-items:center;font-size:19px}.brand small{display:block;color:#8a96a7;font-size:10px;letter-spacing:.12em;font-weight:700;text-transform:uppercase}
+    .local{display:flex;align-items:center;gap:8px;font-size:12px;color:#718095}.local-dot{width:7px;height:7px;background:#36b37e;border-radius:50%}
+    main{max-width:1440px;margin:auto;padding:36px 32px 70px}.heading{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-bottom:26px}.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:#5572a5;font-weight:700;margin-bottom:7px}h1{font-size:32px;line-height:1.15;letter-spacing:-.04em;margin:0 0 8px}h2{font-size:18px;letter-spacing:-.02em;margin:0}p{margin:0}.muted{color:#748197;font-size:14px}.button{border:0;border-radius:9px;padding:11px 16px;font-weight:650;font-size:13px;display:inline-flex;justify-content:center;align-items:center;gap:9px;white-space:nowrap;transition:background .15s}.primary{background:#2558de;color:white;box-shadow:0 4px 10px #2558de20}.primary:hover:not(:disabled){background:#1949c5}.secondary{background:#edf2ff;color:#2856c8}.secondary:hover:not(:disabled){background:#e1eaff}
+    .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:23px}.stat{background:#fff;border:1px solid #e6ebf2;border-radius:12px;padding:17px 20px}.stat-title{color:#7b889b;font-size:12px;font-weight:600}.stat-value{font-size:27px;line-height:1.2;font-weight:700;letter-spacing:-.04em;margin-top:7px}.stat-value.blue{color:#2558de}.stat-value.orange{color:#c47c17}
+    .layout{display:grid;grid-template-columns:355px minmax(0,1fr);gap:20px;align-items:start}.panel{background:#fff;border:1px solid #e6ebf2;border-radius:13px;box-shadow:0 4px 18px #192c4c05}.panel-head{padding:20px 21px;border-bottom:1px solid #edf0f5}.panel-head p{margin-top:4px;font-size:12px;color:#8994a5}.form-body{padding:20px 21px}.field{display:block;margin-bottom:17px}.field-title{display:block;color:#33415a;font-size:12px;font-weight:700;margin-bottom:7px}.hint{display:block;color:#8c97a8;font-size:11px;line-height:1.45;margin-top:6px}input,textarea,select{width:100%;background:#fff;color:#24324a;border:1px solid #dbe2ed;border-radius:8px;padding:10px 11px;outline:0;font-size:13px}input:focus,textarea:focus,select:focus{border-color:#7395f0;box-shadow:0 0 0 3px #2558de15}input::placeholder,textarea::placeholder{color:#a6b1c0}textarea{resize:vertical;min-height:74px}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.details{border-top:1px solid #edf0f5;padding-top:13px;margin:4px 0 17px}.details summary{cursor:pointer;color:#52637f;font-size:12px;font-weight:700}.details-content{padding-top:15px}.save{width:100%}.form-message{font-size:12px;margin-top:10px;min-height:18px;color:#178253}.error{color:#b94343!important}.key-state{color:#178253}.notice{padding:15px 18px;margin-top:15px;background:#f1f5ff;border:1px solid #e2eaff;border-radius:10px;color:#556b93;font-size:12px}.notice strong{color:#34558c}.notice p+p{margin-top:8px}
+    .results-head{display:flex;align-items:center;justify-content:space-between;gap:16px}.results-title{display:flex;align-items:center;gap:10px}.count-pill{font-size:11px;font-weight:700;color:#637a9e;background:#f0f4fa;border-radius:20px;padding:3px 8px}.results-toolbar{padding:14px 20px;display:flex;gap:10px;border-bottom:1px solid #edf0f5}.results-toolbar input{flex:1}.results-toolbar select{width:190px}.status-row{display:flex;align-items:center;gap:9px;padding:12px 20px;background:#fafbfe;border-bottom:1px solid #edf0f5;color:#697991;font-size:12px}.status-indicator{height:8px;width:8px;border-radius:50%;background:#a6b3c5;flex:none}.status-indicator.running{background:#e3a33c;box-shadow:0 0 0 4px #e3a33c20}.status-indicator.done{background:#35ae7b}.status-indicator.failed{background:#e46464}.status-text{overflow-wrap:anywhere}.status-detail{margin-left:auto;color:#9aa6b6}.empty{padding:88px 20px;text-align:center;color:#758399}.empty-icon{margin:0 auto 16px;width:52px;height:52px;border:1px solid #e5ebf4;border-radius:15px;display:grid;place-items:center;color:#7f99c8;background:#f5f8ff;font-size:24px}.empty strong{display:block;color:#33435c;font-size:15px;margin-bottom:5px}.empty p{font-size:13px;max-width:360px;margin:auto}.results-list{padding:0 20px}.card{padding:20px 0;border-bottom:1px solid #edf0f5}.card:last-child{border:0}.card-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}.badge{padding:4px 9px;border-radius:6px;font-size:10px;font-weight:750}.badge.good{color:#13855b;background:#e7f8f0}.badge.review{color:#a97013;background:#fff5df}.law{font-size:11px;color:#8c9aab}.card-title{font-size:15px;font-weight:700;line-height:1.45;color:#20314c;overflow-wrap:anywhere}.customer{font-size:12px;color:#8793a4;margin-top:5px;overflow-wrap:anywhere}.facts{display:flex;gap:30px;flex-wrap:wrap;margin-top:15px}.fact-label{font-size:10px;color:#9aa6b5;text-transform:uppercase;letter-spacing:.07em;font-weight:700}.fact-value{font-size:13px;color:#33415b;font-weight:650;margin-top:2px}.reason{margin-top:14px;font-size:12px;color:#62728a;background:#f7f9fd;border-radius:8px;padding:10px 12px;overflow-wrap:anywhere}.card-bottom{margin-top:14px;display:flex;justify-content:space-between;gap:12px;align-items:center}.card-link{font-size:12px;color:#2558de;text-decoration:none;font-weight:700}.card-link:hover{text-decoration:underline}.number{color:#a0acbb;font-size:11px}.footer-note{padding:16px 20px;color:#9aa5b3;font-size:11px;border-top:1px solid #edf0f5}.logs{margin:0;padding:0 20px 15px;color:#7e8ba0;font-size:11px}.logs summary{cursor:pointer}.logs pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;color:#697991;margin:8px 0 0}
+    @media(max-width:850px){main{padding:26px 18px 50px}.top-inner{padding:14px 18px}.layout{grid-template-columns:1fr}.heading{align-items:start}.results-panel{grid-row:1}.stats{gap:8px}.stat{padding:13px}.stat-value{font-size:23px}}@media(max-width:520px){.heading{display:block}.heading .button{width:100%;margin-top:18px}h1{font-size:26px}.stats{grid-template-columns:repeat(3,minmax(0,1fr))}.stat-title{font-size:10px}.stat-value{font-size:20px}.results-toolbar{flex-direction:column}.results-toolbar select{width:100%}.local{font-size:11px}.facts{gap:17px}}
+    .basket-btn{padding:5px 10px;font-size:11px;border:1px solid #dbe2ed;background:#fff;color:#33415a;border-radius:7px;cursor:pointer;transition:background .12s,border-color .12s}.basket-btn:hover{background:#eef3ff;border-color:#c5d5f5}.basket-btn:active{background:#e1eaff}
+    .basket-btn.on{background:#e7f8f0;border-color:#bfe8d5;color:#13855b;font-weight:700}
+    .basket-row{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}
+    .basket-row select{width:auto;padding:6px 8px;font-size:12px}
+    .basket-row input{flex:1;min-width:160px;padding:6px 8px;font-size:12px}
+    .export-info{font-size:12px;color:#178253;padding:0 20px 10px;overflow-wrap:anywhere}.export-info a{color:#2558de;font-weight:700;text-decoration:underline;margin-left:6px}
+  </style>
+</head>
+<body>
+  <header class="topbar"><div class="top-inner"><div class="brand"><span class="mark">Т</span><span>Тендеры<small>помощник по закупкам</small></span></div><div class="local"><span class="local-dot"></span> Работает на вашем компьютере</div></div></header>
+  <main>
+    <div class="heading"><div><div class="eyebrow">Ваш рабочий кабинет</div><h1>Мониторинг закупок</h1><p class="muted">Находите подходящие предложения без лишнего поиска.</p></div><button id="run" class="button primary" type="button"><span aria-hidden="true">↻</span> Запустить проверку</button></div>
+    <div class="stats" aria-label="Статистика предложений"><div class="stat"><div class="stat-title">Всего найдено</div><div class="stat-value" id="total">0</div></div><div class="stat"><div class="stat-title">Вероятно подходят</div><div class="stat-value blue" id="good">0</div></div><div class="stat"><div class="stat-title">Нужна проверка</div><div class="stat-value orange" id="review">0</div></div></div>
+    <div class="layout">
+      <aside>
+        <section class="panel" aria-labelledby="settings-title">
+          <div class="panel-head"><h2 id="settings-title">Настройки поиска</h2><p>Опишите, какие закупки вам интересны.</p></div>
+          <form id="settings-form" class="form-body">
+            <label class="field"><span class="field-title">Поисковые фразы</span><textarea id="terms" required placeholder="Например:&#10;поставка компьютеров&#10;ноутбуки"></textarea><span class="hint">Каждую фразу укажите с новой строки.</span></label>
+            <label class="field"><span class="field-title">Чем занимается компания</span><textarea id="business" required placeholder="Например: поставляем и устанавливаем компьютерное оборудование для организаций."></textarea><span class="hint">DeepSeek сравнит закупку с этим описанием.</span></label>
+            <div class="two"><label class="field"><span class="field-title">Цена от, ₽</span><input id="min" type="number" min="0" step="0.01" placeholder="Без ограничения"></label><label class="field"><span class="field-title">Цена до, ₽</span><input id="max" type="number" min="0" step="0.01" placeholder="Без ограничения"></label></div>
+            <label class="field"><span class="field-title">Исключить слова</span><textarea id="exclude" placeholder="Например:&#10;ремонт&#10;аренда"></textarea><span class="hint">По одному слову или фразе с новой строки.</span></label>
+            <details class="details"><summary>Настройки платформ (ЕИС / Комтендер / Ростендер)</summary><div class="details-content">
+<label class="field"><span class="field-title">ЕИС — включен</span><input id="eis-enabled" type="checkbox" checked><span class="hint">Государственная платформа закупок (44-ФЗ и 223-ФЗ).</span></label>
+<label class="field"><span class="field-title">KomTender — включен</span><input id="kt-enabled" type="checkbox"><span class="hint">Мониторинг коммерческой платформы KomTender.</span></label>
+<label class="field"><span class="field-title">KomTender — режим</span><select id="kt-mode"><option value="web">Веб (без API-ключа, имитация браузера)</option><option value="api">API (нужны KOMTENDER_API_KEY и ID шаблона)</option></select><span class="hint">Веб-режим использует публичный поиск с паузами и случайным числом страниц.</span></label>
+<label class="field"><span class="field-title">KomTender — ID шаблона поиска (API)</span><input id="kt-template" type="number" min="0" placeholder="ID шаблона для режима API"></label>
+<label class="field"><span class="field-title">KomTender — поисковые фразы</span><textarea id="kt-terms" placeholder="поисковые фразы:&#10;реклама"></textarea><span class="hint">Для веб-режима используются эти фразы; если пусто — берутся общие поисковые фразы.</span></label>
+<div class="two"><label class="field"><span class="field-title">KomTender — пауза мин., сек</span><input id="kt-delay-min" type="number" min="0" max="120" step="0.5"></label><label class="field"><span class="field-title">KomTender — пауза макс., сек</span><input id="kt-delay-max" type="number" min="0" max="120" step="0.5"></label></div>
+<div class="two"><label class="field"><span class="field-title">KomTender — страниц мин.</span><input id="kt-pages-min" type="number" min="1" max="50" step="1"></label><label class="field"><span class="field-title">KomTender — страниц макс.</span><input id="kt-pages-max" type="number" min="1" max="50" step="1"></label></div>
+<label class="field"><span class="field-title">Ростендер — включен</span><input id="rt-enabled" type="checkbox"><span class="hint">Мониторинг коммерческой платформы Ростендер (rostender.info) по шаблону поиска.</span></label>
+<label class="field"><span class="field-title">Ростендер — ID шаблона поиска (template_id)</span><input id="rt-template" type="number" min="0" placeholder="ID шаблона для режима API"></label>
+</div></details>
+            <label class="field"><span class="field-title">API-ключ DeepSeek</span><input id="api-key" type="password" autocomplete="off" placeholder="Вставьте API-ключ DeepSeek"><span id="key-state" class="hint">Ключ нужен для оценки предложений.</span></label>
+            <details class="details"><summary>Дополнительные настройки</summary><div class="details-content"><label class="field"><span class="field-title">Модель DeepSeek</span><select id="model" required><option value="deepseek-flash">deepseek-flash (быстрая и дешёвая)</option><option value="deepseek-v4-pro">deepseek-v4-pro (более сильная)</option></select><span class="hint">Обе модели вызываются через API DeepSeek в формате OpenAI; для оценки используется режим без размышлений с JSON Output.</span></label><div class="two"><label class="field"><span class="field-title">Страниц на фразу</span><input id="pages" type="number" min="1" max="50" step="1" required></label><label class="field"><span class="field-title">Оценок за запуск</span><input id="limit" type="number" min="1" max="1000" step="1" required></label></div><span class="hint">Ограничения помогают контролировать объём поиска и расход квоты.</span></div></details>
+            <button id="save" class="button secondary save" type="submit">Сохранить настройки</button><p id="form-message" class="form-message" role="status" aria-live="polite"></p>
+          </form>
+        </section>
+        <div class="notice"><p><strong>Важные детали</strong></p><p>При проверке описание компании и карточки закупок передаются в DeepSeek. Использование API может быть платным.</p><p>Проверка начинается по кнопке. Для автоматического расписания нужен Планировщик Windows.</p></div>
+      </aside>
+      <section class="panel results-panel" aria-labelledby="results-title">
+        <div class="panel-head results-head"><div><div class="results-title"><h2 id="results-title">Найденные предложения</h2><span class="count-pill" id="shown">0</span></div><p id="results-sub">Открытые закупки с выбранных площадок.</p></div></div>
+        <div class="status-row" role="status" aria-live="polite"><span id="status-dot" class="status-indicator"></span><span id="status" class="status-text">Загрузка...</span><span id="status-detail" class="status-detail">Площадки не выбраны</span></div>
+        <details id="log-details" class="logs" hidden><summary>Ход последней проверки</summary><pre id="logs"></pre></details>
+        <div class="results-toolbar"><input id="search" type="search" aria-label="Поиск по найденным предложениям" placeholder="Поиск по названию или заказчику"><select id="filter" aria-label="Фильтр по оценке"><option value="all">Все предложения</option><option value="basket">Корзина (кандидаты)</option><option value="relevant">Вероятно подходят</option><option value="uncertain">Нужна проверка</option></select><button id="export" class="button secondary" type="button">Выгрузить список</button></div>
+        <div id="export-info" class="export-info" role="status" aria-live="polite"></div>
+        <div id="results" class="results-list"></div><div id="empty" class="empty"><div class="empty-icon" aria-hidden="true">⌕</div><strong>Пока нет предложений</strong><p>Заполните настройки и запустите проверку. Результаты появятся здесь.</p></div>
+        <div class="footer-note">Регион, ОКПД2, сроки и условия документов проверяйте в извещении. Результаты сохраняются на этом компьютере и могут устареть.</div>
+      </section>
+    </div>
+  </main>
+  <script>
+    const byId = id => document.getElementById(id);
+    const PLATFORM_LABELS = {eis:'ЕИС', kommtender:'KomTender', rostender:'Ростендер'};
+    const LINK_HOSTS = ['zakupki.gov.ru', 'komtender.ru', 'rostender.info'];
+    let results = [];
+    let basket = {};
+    let basketStatuses = {analysis:'На анализ', participate:'Участвуем', decline:'Не участвуем'};
+    let wasRunning = false;
+    let pending = false;
+    const lines = value => value.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+    function formMessage(message, error = false) { byId('form-message').textContent = message; byId('form-message').classList.toggle('error', error); }
+    async function api(path, method = 'GET', data) {
+      const options = method === 'GET' ? {} : {method, headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)};
+      const response = await fetch(path, options);
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'Ошибка запроса');
+      return payload;
+    }
+    function showKeyState(hasKey) {
+      byId('key-state').textContent = hasKey ? 'Ключ сохранён. Оставьте поле пустым, чтобы не менять его.' : 'Ключ нужен для оценки предложений.';
+      byId('key-state').classList.toggle('key-state', hasKey);
+      byId('api-key').placeholder = hasKey ? 'Ключ сохранён' : 'Вставьте API-ключ DeepSeek';
+    }
+    async function loadSettings() {
+      const data = await api('/api/settings');
+      const c = data.config;
+      byId('terms').value = (c.search_terms || []).join('\n');
+      byId('business').value = c.business_description || '';
+      byId('min').value = c.min_price_rub ?? '';
+      byId('max').value = c.max_price_rub ?? '';
+      byId('exclude').value = (c.exclude_words || []).join('\n');
+      const platforms = c.platforms || {};
+      const eis = platforms.eis || {};
+      byId('eis-enabled').checked = !!eis.enabled;
+      const kt = platforms.kommtender || {};
+      byId('kt-enabled').checked = !!kt.enabled;
+      byId('kt-mode').value = kt.mode || 'web';
+      byId('kt-template').value = kt.template_id ?? '';
+      byId('kt-terms').value = (kt.search_terms || []).join('\n');
+      byId('kt-delay-min').value = kt.delay_min_sec ?? 2;
+      byId('kt-delay-max').value = kt.delay_max_sec ?? 6;
+      byId('kt-pages-min').value = kt.pages_min ?? 1;
+      byId('kt-pages-max').value = kt.pages_max ?? (kt.max_pages ?? 2);
+      const rt = platforms.rostender || {};
+      byId('rt-enabled').checked = !!rt.enabled;
+      byId('rt-template').value = rt.template_id ?? '';
+      const activePlatforms = ['eis', 'kommtender', 'rostender'].filter(name => (platforms[name] || {}).enabled);
+      const activeLabels = activePlatforms.map(name => PLATFORM_LABELS[name]).join(' · ');
+      const eisExtra = (platforms.eis || {}).enabled ? ' · 44-ФЗ и 223-ФЗ' : '';
+      byId('status-detail').textContent = activePlatforms.length ? `${activeLabels}${eisExtra}` : 'Площадки не выбраны';
+      byId('results-sub').textContent = activePlatforms.length ? `Предложения с выбранных площадок: ${activeLabels}.` : 'Включите хотя бы одну площадку в настройках.';
+      byId('model').value = c.llm_model || 'deepseek-flash';
+      byId('pages').value = c.max_pages_per_query ?? 2;
+      byId('limit').value = c.max_assessments_per_run ?? 20;
+      showKeyState(data.has_api_key);
+    }
+    async function saveSettings() {
+      const form = byId('settings-form');
+      if (!form.reportValidity()) throw new Error('Заполните обязательные поля настроек.');
+      const data = await api('/api/settings', 'POST', {
+        config: {
+          search_terms: lines(byId('terms').value), business_description: byId('business').value.trim(),
+          min_price_rub: byId('min').value || null, max_price_rub: byId('max').value || null,
+          exclude_words: lines(byId('exclude').value), llm_model: byId('model').value.trim(),
+          max_pages_per_query: Number(byId('pages').value), max_assessments_per_run: Number(byId('limit').value),
+          platforms: {
+            eis: { enabled: byId('eis-enabled').checked },
+            komtender: { enabled: byId('kt-enabled').checked, mode: byId('kt-mode').value, template_id: byId('kt-template').value.trim() || null, search_terms: lines(byId('kt-terms').value), delay_min_sec: Number(byId('kt-delay-min').value || 2), delay_max_sec: Number(byId('kt-delay-max').value || 6), pages_min: Number(byId('kt-pages-min').value || 1), pages_max: Number(byId('kt-pages-max').value || 2), max_pages: Number(byId('kt-pages-max').value || 2) },
+            rostender: { enabled: byId('rt-enabled').checked, template_id: byId('rt-template').value.trim() || null }
+          }
+        }, api_key: byId('api-key').value.trim()
+      });
+      byId('api-key').value = '';
+      showKeyState(data.has_api_key);
+      formMessage('Настройки сохранены на компьютере.');
+      await loadResults();
+      return data;
+    }
+    byId('settings-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      if (pending) return;
+      pending = true; byId('save').disabled = true;
+      try { await saveSettings(); } catch (error) { formMessage(error.message, true); }
+      finally { pending = false; byId('save').disabled = false; }
+    });
+    byId('run').addEventListener('click', async () => {
+      if (pending) return;
+      pending = true; byId('run').disabled = true; byId('save').disabled = true;
+      try {
+        // Настройки не сохраняем: запуск не должен перезаписывать config.json
+        // устаревшим состоянием формы из давно открытой вкладки.
+        await api('/api/run', 'POST', {});
+        wasRunning = true;
+        await refreshStatus();
+      } catch (error) { formMessage(error.message, true); byId('run').disabled = false; byId('save').disabled = false; }
+      finally { pending = false; }
+    });
+    function node(tag, className, value) { const item = document.createElement(tag); if (className) item.className = className; if (value !== undefined) item.textContent = value; return item; }
+    function fact(label, value) { const box = node('div'); box.append(node('div','fact-label',label), node('div','fact-value',value || 'Не указано')); return box; }
+    function renderResults() {
+      byId('total').textContent = results.length;
+      byId('good').textContent = results.filter(x => x.assessment.decision === 'relevant').length;
+      byId('review').textContent = results.filter(x => x.assessment.decision === 'uncertain').length;
+      const query = byId('search').value.trim().toLocaleLowerCase('ru');
+      const filter = byId('filter').value;
+      const inBasket = item => !!basket[item.tender.number];
+      const matchFilter = filter === 'basket' ? inBasket : filter === 'all' ? () => true : item => item.assessment.decision === filter;
+      const visible = results.filter(item => matchFilter(item) && [item.tender.title, item.tender.customer, item.tender.number].some(v => String(v || '').toLocaleLowerCase('ru').includes(query)));
+      byId('shown').textContent = visible.length;
+      const container = byId('results'); container.replaceChildren();
+      for (const item of visible) {
+        const t = item.tender, a = item.assessment;
+        const card = node('article','card');
+        const top = node('div','card-top'); top.append(node('span', `badge ${a.decision === 'relevant' ? 'good' : 'review'}`, a.decision === 'relevant' ? 'Вероятно подходит' : 'Нужна проверка'), node('span','law',`${PLATFORM_LABELS[t.platform] || 'ЕИС'} · ${t.law || '44-ФЗ и 223-ФЗ'}`));
+        card.append(top, node('div','card-title',t.title || 'Объект закупки не указан'), node('div','customer',t.customer || 'Заказчик не указан'));
+        const facts = node('div','facts'); facts.append(fact('Начальная цена',t.price_text), fact('Окончание подачи',t.deadline), fact('Этап',t.status)); card.append(facts);
+        card.append(node('div','reason',`Оценка DeepSeek: ${a.reason || 'Требуется ручная проверка.'}`));
+        const basketItem = basket[t.number];
+        const controls = node('div','basket-row');
+        const toggle = node('button', `basket-btn${basketItem ? ' on' : ''}`, basketItem ? '✓ В корзине' : '＋ В корзину');
+        toggle.type = 'button';
+        toggle.addEventListener('click', async () => {
+          toggle.disabled = true;
+          try {
+            if (basketItem) await saveBasket(t.number, 'remove');
+            else await saveBasket(t.number, 'add', 'analysis', '');
+            await loadResults();
+          } catch (error) {
+            toggle.disabled = false;
+            formMessage(error.message, true);
+            alert(error.message);
+          }
+        });
+        controls.append(toggle);
+        if (basketItem) {
+          const select = document.createElement('select');
+          for (const [value, label] of Object.entries(basketStatuses)) {
+            const option = document.createElement('option'); option.value = value; option.textContent = label; select.append(option);
+          }
+          select.value = basketItem.status;
+          const note = document.createElement('input'); note.type = 'text'; note.maxLength = 1000;
+          note.placeholder = 'Комментарий к кандидату'; note.value = basketItem.note || '';
+          const commit = () => saveBasket(t.number, 'update', select.value, note.value).then(loadResults).catch(error => formMessage(error.message, true));
+          select.addEventListener('change', commit);
+          note.addEventListener('change', commit);
+          controls.append(select, note);
+        }
+        card.append(controls);
+        const bottom = node('div','card-bottom');
+        try {
+          const url = new URL(t.url);
+          if (url.protocol === 'https:' && LINK_HOSTS.some(host => url.hostname === host || url.hostname.endsWith(`.${host}`))) {
+            const link = node('a','card-link', t.platform && t.platform !== 'eis' ? 'Открыть карточку ↗' : 'Открыть извещение ↗'); link.href = url.href; link.target = '_blank'; link.rel = 'noopener noreferrer'; bottom.append(link);
+          }
+        } catch (_) {}
+        bottom.append(node('span','number',`№ ${t.number}`)); card.append(bottom); container.append(card);
+      }
+      byId('empty').hidden = visible.length > 0;
+      byId('empty').querySelector('strong').textContent = results.length ? 'Ничего не найдено' : 'Пока нет предложений';
+      byId('empty').querySelector('p').textContent = results.length ? 'Попробуйте изменить поисковый запрос или фильтр.' : 'Заполните настройки и запустите проверку. Результаты появятся здесь.';
+    }
+    async function loadResults() {
+      const data = await api('/api/results');
+      results = data.results || [];
+      basket = Object.fromEntries((data.basket || []).map(item => [item.number, item]));
+      if (data.statuses) basketStatuses = data.statuses;
+      renderResults();
+    }
+    async function saveBasket(number, action, status, note) {
+      const payload = {number, action};
+      if (status) payload.status = status;
+      if (note !== undefined) payload.note = note;
+      const data = await api('/api/basket', 'POST', payload);
+      basket = Object.fromEntries((data.basket || []).map(item => [item.number, item]));
+      return data;
+    }
+    async function refreshStatus() {
+      const s = await api('/api/status');
+      byId('run').disabled = s.running || pending;
+      byId('save').disabled = s.running || pending;
+      byId('run').textContent = s.running ? 'Проверка выполняется...' : '↻  Запустить проверку';
+      byId('status').textContent = s.error || (!s.running && s.warning) || s.message;
+      byId('status-dot').className = `status-indicator ${s.running ? 'running' : s.error ? 'failed' : s.warning ? 'running' : s.logs.length ? 'done' : ''}`;
+      byId('status').classList.toggle('error', !!s.error);
+      byId('log-details').hidden = !s.logs.length;
+      byId('logs').textContent = s.logs.join('\n');
+      if (wasRunning && !s.running) await loadResults();
+      wasRunning = s.running;
+    }
+    byId('search').addEventListener('input',renderResults);
+    byId('filter').addEventListener('change',renderResults);
+    byId('export').addEventListener('click', async () => {
+      const button = byId('export');
+      button.disabled = true;
+      byId('export-info').textContent = 'Формирую пакет и скачиваю документацию…';
+      try {
+        const data = await api('/api/export', 'POST', {});
+        const info = byId('export-info');
+        info.textContent = `Готово: файлов ${data.files.length}, документов ${data.docs.length}. `;
+        const link = document.createElement('a');
+        link.href = `/api/download/${data.stamp}`;
+        link.textContent = 'Скачать пакет (ZIP)';
+        link.setAttribute('download', `${data.stamp}.zip`);
+        info.appendChild(link);
+      } catch (error) { byId('export-info').textContent = error.message; }
+      finally { button.disabled = false; }
+    });
+    Promise.all([loadSettings(), loadResults(), refreshStatus()]).catch(error => { byId('status').textContent = error.message; byId('status').classList.add('error'); });
+    setInterval(() => refreshStatus().catch(error => { byId('status').textContent = `Нет связи с локальной программой: ${error.message}`; byId('status').classList.add('error'); }), 2000);
+    setInterval(() => loadResults().catch(error => { byId('status').textContent = error.message; byId('status').classList.add('error'); }), 30000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) Promise.all([refreshStatus(), loadResults(), loadSettings()]).catch(error => { byId('status').textContent = error.message; byId('status').classList.add('error'); }); });
+  </script>
+</body>
+</html>

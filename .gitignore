@@ -221,3 +221,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+# --- Tender Monitor: локальные данные и секреты ---
+.env
+config.json
+state.sqlite3*
+.agent.lock
+agent.log
+crash.log
+exports/
+.tmp/

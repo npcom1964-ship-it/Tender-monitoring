@@ -1,0 +1,16 @@
+{
+  "search_terms": [],
+  "business_description": "",
+  "min_price_rub": null,
+  "max_price_rub": null,
+  "exclude_words": [],
+  "max_pages_per_query": 2,
+  "max_assessments_per_run": 20,
+  "llm_model": "deepseek-flash",
+  "irrelevant_confidence": 0.8,
+  "platforms": {
+    "eis": {"enabled": true},
+    "komtender": {"enabled": false, "mode": "web", "search_terms": [], "max_pages": 2, "pages_min": 1, "pages_max": 2, "delay_min_sec": 2.0, "delay_max_sec": 6.0, "template_id": null},
+    "rostender": {"enabled": false, "mode": "api", "max_pages": 2, "pages_min": 1, "pages_max": 2, "delay_min_sec": 2.0, "delay_max_sec": 6.0, "template_id": null}
+  }
+}
