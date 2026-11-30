@@ -144,5 +144,108 @@ class WebAppTests(unittest.TestCase):
         self.server.job.running = False
 
 
+class DocumentationTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.directory.name)
+        (self.root / ".env").write_text("", encoding="utf-8")
+        self.patches = [
+            patch.object(webapp, "ENV_PATH", self.root / ".env"),
+            patch.dict(os.environ, {"ROSTENDER_API_KEY": "key"}, clear=True),
+        ]
+        for item in self.patches:
+            item.start()
+        self.docs = self.root / "docs"
+        self.docs.mkdir()
+
+    def tearDown(self):
+        for item in reversed(self.patches):
+            item.stop()
+        self.directory.cleanup()
+
+    def test_document_entries_understands_archive_items_and_plain_links(self):
+        entries = webapp._document_entries({
+            "archive": "https://files/archive",
+            "items": [
+                {"title": "Обоснование", "extension": "pdf", "link": "https://files/a"},
+                {"title": "Смета.xlsx", "link": "https://files/b"},
+                "https://files/c.docx",
+            ],
+        })
+        names = [entry["name"] for entry in entries]
+        self.assertEqual(names[0], "documents.zip")
+        self.assertTrue(entries[0]["archive"])
+        self.assertFalse(entries[1]["archive"])
+        self.assertIn("Обоснование.pdf", names)
+        self.assertIn("Смета.xlsx", names)
+        self.assertIn("c.docx", names)
+
+    def test_empty_documentation_leaves_no_folder_and_keeps_card_link(self):
+        tender = {"number": "123", "platform": "rostender", "url": "https://rostender.info/1"}
+        card = {"url": tender["url"], "files": {"items": [{"title": "x", "extension": "pdf", "link": "https://files/x"}]}}
+        with patch.object(webapp.kommtender, "fetch_rostender_tender_by_id", return_value=card), \
+                patch.object(webapp, "_download", return_value=False):
+            records = webapp._documentation(tender, self.docs, requests.Session())
+        self.assertFalse((self.docs / "123").exists())
+        self.assertEqual(records, [{"number": "123", "file": "", "source": tender["url"]}])
+
+    def test_downloaded_file_creates_folder(self):
+        tender = {"number": "123", "platform": "rostender", "url": "https://rostender.info/1"}
+        card = {"url": tender["url"], "files": {"items": [{"title": "Документ", "extension": "pdf", "link": "https://files/x"}]}}
+
+        def fake_download(url, path, session, **kwargs):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"%PDF")
+            return True
+
+        with patch.object(webapp.kommtender, "fetch_rostender_tender_by_id", return_value=card), \
+                patch.object(webapp, "_download", side_effect=fake_download):
+            records = webapp._documentation(tender, self.docs, requests.Session())
+        self.assertTrue((self.docs / "123" / "Документ.pdf").exists())
+        self.assertEqual(records[0]["file"], "Документ.pdf")
+
+    def test_archive_is_fallback_when_items_fail(self):
+        tender = {"number": "123", "platform": "rostender", "url": "https://rostender.info/1"}
+        card = {"url": tender["url"], "files": {
+            "archive": "https://files/archive",
+            "items": [{"title": "Документ", "extension": "pdf", "link": "https://files/x"}],
+        }}
+        requested = []
+
+        def fake_download(url, path, session, **kwargs):
+            requested.append(url)
+            if url == "https://files/archive":
+                path.write_bytes(b"PK")
+                return True
+            return False
+
+        with patch.object(webapp.kommtender, "fetch_rostender_tender_by_id", return_value=card), \
+                patch.object(webapp, "_download", side_effect=fake_download):
+            records = webapp._documentation(tender, self.docs, requests.Session())
+        self.assertEqual(records, [{"number": "123", "file": "documents.zip", "source": "https://files/archive"}])
+        self.assertEqual(requested, ["https://files/x", "https://files/archive"])
+
+    def test_archive_is_skipped_when_items_downloaded(self):
+        tender = {"number": "123", "platform": "rostender", "url": "https://rostender.info/1"}
+        card = {"url": tender["url"], "files": {
+            "archive": "https://files/archive",
+            "items": [{"title": "Первый", "extension": "pdf", "link": "https://files/a"},
+                      {"title": "Второй", "extension": "docx", "link": "https://files/b"}],
+        }}
+        requested = []
+
+        def fake_download(url, path, session, **kwargs):
+            requested.append(url)
+            path.write_bytes(b"data")
+            return True
+
+        with patch.object(webapp.kommtender, "fetch_rostender_tender_by_id", return_value=card), \
+                patch.object(webapp, "_download", side_effect=fake_download):
+            records = webapp._documentation(tender, self.docs, requests.Session())
+        self.assertEqual(requested, ["https://files/a", "https://files/b"])
+        self.assertEqual([record["file"] for record in records], ["Первый.pdf", "Второй.docx"])
+        self.assertFalse((self.docs / "123" / "documents.zip").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

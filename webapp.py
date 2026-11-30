@@ -9,6 +9,7 @@ import sqlite3
 import subprocess
 import sys
 import threading
+import time
 import webbrowser
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -259,13 +260,19 @@ def _secure_get(session, url, **kwargs):
 
 
 def _download(url, path, session, max_bytes=50 * 1024 * 1024, referer=None, user_agent=None):
+    """Скачивает файл; при обрыве соединения пробует ещё раз (до трёх попыток)."""
     headers = {"User-Agent": user_agent or agent.USER_AGENT}
     if referer:
         headers["Referer"] = referer
-    try:
-        response = _secure_get(session, url, stream=True, timeout=(10, 120), headers=headers)
-    except requests.RequestException:
-        return False
+    response = None
+    for attempt in range(3):
+        try:
+            response = _secure_get(session, url, stream=True, timeout=(10, 120), headers=headers)
+            break
+        except requests.RequestException:
+            if attempt == 2:
+                return False
+            time.sleep(attempt + 1)
     if response.status_code != 200:
         return False
     if "text/html" in (response.headers.get("Content-Type") or "").lower():
@@ -336,11 +343,81 @@ def _eis_documentation(tender, docs_root, session):
     for name, link in links:
         if _download(link, target / name, session, referer=docs_url):
             records.append({"number": number, "file": name, "source": link})
+    if target.exists() and not any(target.iterdir()):
+        target.rmdir()
     return records
 
 
+def _unique_path(folder, name):
+    """Свободное имя файла в папке: при совпадении добавляет « (2)»."""
+    path = folder / name
+    if not path.exists():
+        return path
+    stem, suffix = path.stem, path.suffix
+    for index in range(2, 1000):
+        candidate = folder / f"{stem} ({index}){suffix}"
+        if not candidate.exists():
+            return candidate
+    return path
+
+
+def _document_entries(files):
+    """Поле files площадки -> список {link, name, archive}.
+
+    Поддерживаются варианты: {"archive": ..., "items": [...]}, просто список
+    ссылок или объектов, а также строки вместо объектов.
+    """
+    entries = []
+
+    def add(link, name, archive=False):
+        link = str(link or "").strip()
+        if link:
+            entries.append({"link": link, "name": _safe_filename(name or "file"), "archive": archive})
+
+    def add_archive(item):
+        if isinstance(item, str):
+            add(item, "documents.zip", True)
+        elif isinstance(item, dict):
+            add(item.get("link") or item.get("url") or item.get("href"), item.get("title") or "documents.zip", True)
+
+    if isinstance(files, dict):
+        archive = files.get("archive")
+        if isinstance(archive, list):
+            for item in archive:
+                add_archive(item)
+        else:
+            add_archive(archive)
+        items = files.get("items")
+    else:
+        items = files
+    if not isinstance(items, list):
+        items = []
+    for item in items:
+        if isinstance(item, str):
+            name = Path(urlsplit(item).path).name or "file"
+            add(item, name)
+            continue
+        if not isinstance(item, dict):
+            continue
+        link = item.get("link") or item.get("url") or item.get("href")
+        title = str(item.get("title") or item.get("name") or item.get("filename") or "file")
+        extension = str(item.get("extension") or item.get("ext") or "").strip().lstrip(".")
+        if not extension:
+            suffix = Path(urlsplit(str(link or "")).path).suffix.lstrip(".")
+            if suffix.isascii() and suffix.isalnum() and 1 <= len(suffix) <= 6:
+                extension = suffix
+        if extension and not title.lower().endswith("." + extension.lower()):
+            title = f"{title}.{extension}"
+        add(link, title)
+    return entries
+
+
 def _documentation(tender, docs_root, session):
-    """Скачивает документацию закупки; возвращает список записей для documents.csv."""
+    """Скачивает документацию закупки; возвращает список записей для documents.csv.
+
+    Папка закупки создаётся только под реально скачанные файлы, поэтому пустых
+    каталогов в выгрузке не остаётся.
+    """
     number = str(tender.get("number", ""))
     records = []
     platform = tender.get("platform", "eis")
@@ -351,22 +428,30 @@ def _documentation(tender, docs_root, session):
         key = (dotenv_values(ENV_PATH).get("ROSTENDER_API_KEY") or os.environ.get("ROSTENDER_API_KEY") or "").strip()
         card = kommtender.fetch_rostender_tender_by_id(session, key, number) if key else None
     else:
-        records.extend(_eis_documentation(tender, docs_root, session))
-        return records
-    files = (card or {}).get("files") or {}
+        return _eis_documentation(tender, docs_root, session)
+
+    entries = _document_entries((card or {}).get("files"))
     target = docs_root / _safe_filename(number)
-    target.mkdir(parents=True, exist_ok=True)
     download_ua = kommtender.ROSTENDER_USER_AGENT if platform == "rostender" else agent.USER_AGENT
-    archive = files.get("archive")
-    if archive and _download(archive, target / "documents.zip", session, user_agent=download_ua):
-        records.append({"number": number, "file": "documents.zip", "source": archive})
-    for item in files.get("items") or []:
-        link = item.get("link")
-        if not link:
-            continue
-        name = _safe_filename(f"{item.get('title', 'file')}.{item.get('extension') or ''}")
-        if _download(link, target / name, session, user_agent=download_ua):
-            records.append({"number": number, "file": name, "source": link})
+
+    def save(selected):
+        saved = []
+        for entry in selected:
+            target.mkdir(parents=True, exist_ok=True)
+            path = _unique_path(target, entry["name"])
+            if _download(entry["link"], path, session, user_agent=download_ua):
+                saved.append({"number": number, "file": path.name, "source": entry["link"]})
+        return saved
+
+    # Сначала отдельные файлы с понятными именами; архив — запасной вариант,
+    # чтобы не скачивать одни и те же документы дважды.
+    records.extend(save([entry for entry in entries if not entry["archive"]]))
+    if not records:
+        records.extend(save([entry for entry in entries if entry["archive"]]))
+    if target.exists() and not any(target.iterdir()):
+        target.rmdir()
+    if not records and tender.get("url"):
+        records.append({"number": number, "file": "", "source": tender["url"]})
     return records
 
 
@@ -464,7 +549,7 @@ ON CONFLICT (number) DO UPDATE SET
 - `price_rub` — цена числом (может быть пустой, если не указана);
 - `deadline` — окончание подачи заявок, `дд.мм.гггг`.
 
-Документация скачивается на момент выгрузки: для Комтендера — архив вложений и отдельные файлы, для ЕИС — вложения со вкладки «Документы» извещения (нужен доступ к zakupki.gov.ru). Если площадка файлы не отдала, в `documents.csv` остаются ссылки на извещение и страницу документов.
+Документация скачивается на момент выгрузки: сначала отдельные файлы площадки, архив вложений — как запасной вариант; для ЕИС — вложения со вкладки «Документы» извещения (нужен доступ к zakupki.gov.ru). Папка закупки создаётся только под реально скачанные файлы, поэтому пустых каталогов в пакете нет. Если площадка файлы не отдала, в `documents.csv` остаётся ссылка на карточку закупки.
 """
 
 
@@ -521,10 +606,19 @@ def export_basket():
         for tender in (item["tender"] for item in items):
             try:
                 docs.extend(_documentation(tender, docs_root, session))
-            except (OSError, RuntimeError, ValueError):
+            except (OSError, RuntimeError, ValueError, AttributeError, TypeError, KeyError):
                 continue
     finally:
         session.close()
+
+    # Пустые папки закупок в пакете не нужны: если ни один файл не скачался,
+    # каталог удаляется (rmdir не тронет непустую папку).
+    for path in sorted(docs_root.glob("*"), reverse=True):
+        if path.is_dir():
+            try:
+                path.rmdir()
+            except OSError:
+                pass
 
     with (folder / "documents.csv").open("w", encoding="utf-8-sig", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=["number", "file", "source"], delimiter=";")
