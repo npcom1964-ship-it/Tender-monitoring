@@ -554,9 +554,9 @@ ON CONFLICT (number) DO UPDATE SET
 
 
 def export_basket():
-    items = load_basket()
+    items = [item for item in load_basket() if item["status"] == "analysis"]
     if not items:
-        raise ValueError("Корзина пуста: отметьте предложения перед выгрузкой")
+        raise ValueError("Корзина пуста: отметьте предложения со статусом «На анализ» перед выгрузкой")
     stamp = agent.datetime.now(agent.MOSCOW).strftime("%Y-%m-%d_%H-%M-%S")
     folder = EXPORT_DIR / stamp
     folder.mkdir(parents=True, exist_ok=True)
