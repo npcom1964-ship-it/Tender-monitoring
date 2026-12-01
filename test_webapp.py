@@ -143,6 +143,28 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(self.post("/api/run", {}).status_code, 400)
         self.server.job.running = False
 
+    def test_export_clears_basket_after_success(self):
+        tender = agent.parse_page(test_agent.CARD)[0]
+        assessment = {"decision": "relevant", "confidence": 0.9, "reason": "OK"}
+        with contextlib.closing(webapp._basket_connection()) as connection, connection:
+            connection.execute(
+                "INSERT INTO basket (number, tender, assessment, status, note, added_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (tender["number"], json.dumps(tender), json.dumps(assessment), "analysis", "", "2026-11-30", "2026-11-30"),
+            )
+
+        export_tmp = Path(self.directory.name) / "exports"
+        export_tmp.mkdir()
+
+        with patch.object(webapp, "EXPORT_DIR", export_tmp), patch.object(
+            webapp, "_documentation", return_value=[]
+        ):
+            result = webapp.export_basket()
+
+        with contextlib.closing(webapp._basket_connection()) as connection:
+            count = connection.execute("SELECT COUNT(*) FROM basket").fetchone()[0]
+        self.assertEqual(count, 0)
+        self.assertTrue(Path(result["zip"]).exists())
+
 
 class DocumentationTests(unittest.TestCase):
     def setUp(self):
