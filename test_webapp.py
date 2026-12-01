@@ -205,8 +205,8 @@ class DocumentationTests(unittest.TestCase):
     def test_empty_documentation_leaves_no_folder_and_keeps_card_link(self):
         tender = {"number": "123", "platform": "rostender", "url": "https://rostender.info/1"}
         card = {"url": tender["url"], "files": {"items": [{"title": "x", "extension": "pdf", "link": "https://files/x"}]}}
-        with patch.object(webapp.kommtender, "fetch_rostender_tender_by_id", return_value=card), \
-                patch.object(webapp, "_download", return_value=False):
+        with patch.object(webapp.rostender, "fetch_rostender_tender_by_id", return_value=card), \
+                patch.object(webapp.rostender, "download_file", return_value=False):
             records = webapp._documentation(tender, self.docs, requests.Session())
         self.assertFalse((self.docs / "123").exists())
         self.assertEqual(records, [{"number": "123", "file": "", "source": tender["url"]}])
@@ -215,13 +215,13 @@ class DocumentationTests(unittest.TestCase):
         tender = {"number": "123", "platform": "rostender", "url": "https://rostender.info/1"}
         card = {"url": tender["url"], "files": {"items": [{"title": "Документ", "extension": "pdf", "link": "https://files/x"}]}}
 
-        def fake_download(url, path, session, **kwargs):
+        def fake_download(url, path, timeout=120):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"%PDF")
             return True
 
-        with patch.object(webapp.kommtender, "fetch_rostender_tender_by_id", return_value=card), \
-                patch.object(webapp, "_download", side_effect=fake_download):
+        with patch.object(webapp.rostender, "fetch_rostender_tender_by_id", return_value=card), \
+                patch.object(webapp.rostender, "download_file", side_effect=fake_download):
             records = webapp._documentation(tender, self.docs, requests.Session())
         self.assertTrue((self.docs / "123" / "Документ.pdf").exists())
         self.assertEqual(records[0]["file"], "Документ.pdf")
@@ -234,15 +234,15 @@ class DocumentationTests(unittest.TestCase):
         }}
         requested = []
 
-        def fake_download(url, path, session, **kwargs):
+        def fake_download(url, path, timeout=120):
             requested.append(url)
             if url == "https://files/archive":
                 path.write_bytes(b"PK")
                 return True
             return False
 
-        with patch.object(webapp.kommtender, "fetch_rostender_tender_by_id", return_value=card), \
-                patch.object(webapp, "_download", side_effect=fake_download):
+        with patch.object(webapp.rostender, "fetch_rostender_tender_by_id", return_value=card), \
+                patch.object(webapp.rostender, "download_file", side_effect=fake_download):
             records = webapp._documentation(tender, self.docs, requests.Session())
         self.assertEqual(records, [{"number": "123", "file": "documents.zip", "source": "https://files/archive"}])
         self.assertEqual(requested, ["https://files/x", "https://files/archive"])
@@ -256,13 +256,13 @@ class DocumentationTests(unittest.TestCase):
         }}
         requested = []
 
-        def fake_download(url, path, session, **kwargs):
+        def fake_download(url, path, timeout=120):
             requested.append(url)
             path.write_bytes(b"data")
             return True
 
-        with patch.object(webapp.kommtender, "fetch_rostender_tender_by_id", return_value=card), \
-                patch.object(webapp, "_download", side_effect=fake_download):
+        with patch.object(webapp.rostender, "fetch_rostender_tender_by_id", return_value=card), \
+                patch.object(webapp.rostender, "download_file", side_effect=fake_download):
             records = webapp._documentation(tender, self.docs, requests.Session())
         self.assertEqual(requested, ["https://files/a", "https://files/b"])
         self.assertEqual([record["file"] for record in records], ["Первый.pdf", "Второй.docx"])

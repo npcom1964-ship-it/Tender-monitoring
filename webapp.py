@@ -20,7 +20,7 @@ import requests
 from dotenv import dotenv_values, set_key
 
 import agent
-import kommtender
+import rostender
 
 
 def get_short_path(path):
@@ -60,9 +60,9 @@ def save_settings(data):
         if field in data["config"]:
             config[field] = data["config"][field]
     # Флаги enabled берутся из формы: раньше они принудительно возвращались к
-    # значениям из config.json, из-за чего включить Комтендер через
-    # веб-интерфейс было невозможно. Типы и диапазоны проверяет
-    # agent.validate_config, поэтому мусор из формы всё равно не сохранится.
+    # значениям из config.json, из-за чего включить площадку через веб-интерфейс
+    # было невозможно. Типы и диапазоны проверяет agent.validate_config,
+    # поэтому мусор из формы всё равно не сохранится.
     config = agent.validate_config(config)
     CONFIG_PATH.write_text(json.dumps(config, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8")
     if key:
@@ -93,10 +93,13 @@ def load_results():
 
 BASKET_STATUSES = {"analysis": "На анализ", "participate": "Участвуем", "decline": "Не участвуем"}
 EXPORT_DIR = BASE / "exports"
+# Жёсткий лимит времени на скачивание документации при выгрузке: то, что не
+# успело скачаться, останется в documents.csv ссылкой на карточку закупки.
+EXPORT_TIME_LIMIT_SEC = 120
 SCHEMA_SQL = """-- Таблица кандидатов на участие в тендерах (SQLite / PostgreSQL)
 CREATE TABLE IF NOT EXISTS tender_candidates (
     number       TEXT PRIMARY KEY,   -- номер закупки на площадке
-    platform     TEXT,               -- eis / komtender / rostender
+    platform     TEXT,               -- eis / rostender
     law          TEXT,
     title        TEXT,
     customer     TEXT,
@@ -259,15 +262,28 @@ def _secure_get(session, url, **kwargs):
         return session.get(url, **kwargs)
 
 
-def _download(url, path, session, max_bytes=50 * 1024 * 1024, referer=None, user_agent=None):
-    """Скачивает файл; при обрыве соединения пробует ещё раз (до трёх попыток)."""
+def _download(url, path, session, max_bytes=50 * 1024 * 1024, referer=None, user_agent=None, deadline=None):
+    """Скачивает файл; при обрыве соединения пробует ещё раз (до трёх попыток).
+
+    deadline (значение time.monotonic()) ограничивает общее время выгрузки:
+    если лимит исчерпан, файл не скачивается, а таймауты подрезаются под
+    оставшееся время, чтобы одна «зависшая» закупка не блокировала выгрузку.
+    """
     headers = {"User-Agent": user_agent or agent.USER_AGENT}
     if referer:
         headers["Referer"] = referer
+    timeout = (10, 120)
+    if deadline is not None:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        timeout = (min(10, remaining), max(1, min(120, remaining)))
     response = None
     for attempt in range(3):
+        if deadline is not None and time.monotonic() >= deadline:
+            return False
         try:
-            response = _secure_get(session, url, stream=True, timeout=(10, 120), headers=headers)
+            response = _secure_get(session, url, stream=True, timeout=timeout, headers=headers)
             break
         except requests.RequestException:
             if attempt == 2:
@@ -289,6 +305,10 @@ def _download(url, path, session, max_bytes=50 * 1024 * 1024, referer=None, user
                     path.unlink(missing_ok=True)
                     return False
                 handle.write(chunk)
+                if deadline is not None and time.monotonic() >= deadline:
+                    handle.close()
+                    path.unlink(missing_ok=True)
+                    return False
     except OSError:
         path.unlink(missing_ok=True)
         return False
@@ -301,7 +321,7 @@ EIS_HEADERS = {
 }
 
 
-def _eis_documentation(tender, docs_root, session):
+def _eis_documentation(tender, docs_root, session, deadline=None):
     """Вложения извещения ЕИС: вкладка «Документы» без API."""
     number = str(tender.get("number", ""))
     notice = tender.get("url") or ""
@@ -327,6 +347,8 @@ def _eis_documentation(tender, docs_root, session):
     records.append({"number": number, "file": "", "source": docs_url})
     if not docs_url:
         return records
+    if deadline is not None and time.monotonic() >= deadline:
+        return records
     try:
         docs_page = _secure_get(session, docs_url, headers=headers, timeout=(10, 40))
     except requests.RequestException:
@@ -341,7 +363,9 @@ def _eis_documentation(tender, docs_root, session):
     target = docs_root / _safe_filename(number)
     target.mkdir(parents=True, exist_ok=True)
     for name, link in links:
-        if _download(link, target / name, session, referer=docs_url):
+        if deadline is not None and time.monotonic() >= deadline:
+            break
+        if _download(link, target / name, session, referer=docs_url, deadline=deadline):
             records.append({"number": number, "file": name, "source": link})
     if target.exists() and not any(target.iterdir()):
         target.rmdir()
@@ -412,7 +436,7 @@ def _document_entries(files):
     return entries
 
 
-def _documentation(tender, docs_root, session):
+def _documentation(tender, docs_root, session, deadline=None):
     """Скачивает документацию закупки; возвращает список записей для documents.csv.
 
     Папка закупки создаётся только под реально скачанные файлы, поэтому пустых
@@ -421,25 +445,28 @@ def _documentation(tender, docs_root, session):
     number = str(tender.get("number", ""))
     records = []
     platform = tender.get("platform", "eis")
-    if platform == "kommtender":
-        key = (dotenv_values(ENV_PATH).get("KOMTENDER_API_KEY") or os.environ.get("KOMTENDER_API_KEY") or "").strip()
-        card = kommtender.fetch_full_card_raw(session, key, number) if key else None
-    elif platform == "rostender":
+    if platform == "rostender":
         key = (dotenv_values(ENV_PATH).get("ROSTENDER_API_KEY") or os.environ.get("ROSTENDER_API_KEY") or "").strip()
-        card = kommtender.fetch_rostender_tender_by_id(session, key, number) if key else None
+        card = rostender.fetch_rostender_tender_by_id(session, key, number) if key else None
     else:
-        return _eis_documentation(tender, docs_root, session)
+        return _eis_documentation(tender, docs_root, session, deadline=deadline)
 
     entries = _document_entries((card or {}).get("files"))
     target = docs_root / _safe_filename(number)
-    download_ua = kommtender.ROSTENDER_USER_AGENT if platform == "rostender" else agent.USER_AGENT
 
     def save(selected):
         saved = []
         for entry in selected:
+            if deadline is not None and time.monotonic() >= deadline:
+                break
             target.mkdir(parents=True, exist_ok=True)
             path = _unique_path(target, entry["name"])
-            if _download(entry["link"], path, session, user_agent=download_ua):
+            timeout = 120
+            if deadline is not None:
+                timeout = max(1, min(120, deadline - time.monotonic()))
+            # Файлы Ростендера площадка отдаёт только curl.exe (requests обрывается
+            # с RemoteDisconnected), поэтому скачиваем через rostender.download_file.
+            if rostender.download_file(entry["link"], path, timeout=timeout):
                 saved.append({"number": number, "file": path.name, "source": entry["link"]})
         return saved
 
@@ -549,7 +576,7 @@ ON CONFLICT (number) DO UPDATE SET
 - `price_rub` — цена числом (может быть пустой, если не указана);
 - `deadline` — окончание подачи заявок, `дд.мм.гггг`.
 
-Документация скачивается на момент выгрузки: сначала отдельные файлы площадки, архив вложений — как запасной вариант; для ЕИС — вложения со вкладки «Документы» извещения (нужен доступ к zakupki.gov.ru). Папка закупки создаётся только под реально скачанные файлы, поэтому пустых каталогов в пакете нет. Если площадка файлы не отдала, в `documents.csv` остаётся ссылка на карточку закупки.
+Документация скачивается на момент выгрузки: сначала отдельные файлы площадки, архив вложений — как запасной вариант; для ЕИС — вложения со вкладки «Документы» извещения (нужен доступ к zakupki.gov.ru). Папка закупки создаётся только под реально скачанные файлы, поэтому пустых каталогов в пакете нет. Если площадка файлы не отдала, в `documents.csv` остаётся ссылка на карточку закупки. Скачивание ограничено по времени (около 2 минут на всю выгрузку): что не успело скачаться, остаётся ссылкой на карточку.
 """
 
 
@@ -602,10 +629,14 @@ def export_basket():
 
     session = requests.Session()
     docs = []
+    deadline = time.monotonic() + EXPORT_TIME_LIMIT_SEC
     try:
         for tender in (item["tender"] for item in items):
+            if time.monotonic() >= deadline:
+                print("Лимит времени на скачивание документации исчерпан; остальные закупки остаются ссылками на карточки.", flush=True)
+                break
             try:
-                docs.extend(_documentation(tender, docs_root, session))
+                docs.extend(_documentation(tender, docs_root, session, deadline=deadline))
             except (OSError, RuntimeError, ValueError, AttributeError, TypeError, KeyError):
                 continue
     finally:

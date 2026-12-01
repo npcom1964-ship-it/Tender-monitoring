@@ -10,7 +10,6 @@
   "irrelevant_confidence": 0.8,
   "platforms": {
     "eis": {"enabled": true},
-    "komtender": {"enabled": false, "mode": "web", "search_terms": [], "max_pages": 2, "pages_min": 1, "pages_max": 2, "delay_min_sec": 2.0, "delay_max_sec": 6.0, "template_id": null},
     "rostender": {"enabled": false, "mode": "api", "max_pages": 2, "pages_min": 1, "pages_max": 2, "delay_min_sec": 2.0, "delay_max_sec": 6.0, "template_id": null}
   }
 }

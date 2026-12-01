@@ -37,14 +37,8 @@
             <label class="field"><span class="field-title">Чем занимается компания</span><textarea id="business" required placeholder="Например: поставляем и устанавливаем компьютерное оборудование для организаций."></textarea><span class="hint">DeepSeek сравнит закупку с этим описанием.</span></label>
             <div class="two"><label class="field"><span class="field-title">Цена от, ₽</span><input id="min" type="number" min="0" step="0.01" placeholder="Без ограничения"></label><label class="field"><span class="field-title">Цена до, ₽</span><input id="max" type="number" min="0" step="0.01" placeholder="Без ограничения"></label></div>
             <label class="field"><span class="field-title">Исключить слова</span><textarea id="exclude" placeholder="Например:&#10;ремонт&#10;аренда"></textarea><span class="hint">По одному слову или фразе с новой строки.</span></label>
-            <details class="details"><summary>Настройки платформ (ЕИС / Комтендер / Ростендер)</summary><div class="details-content">
+            <details class="details"><summary>Настройки платформ (ЕИС / Ростендер)</summary><div class="details-content">
 <label class="field"><span class="field-title">ЕИС — включен</span><input id="eis-enabled" type="checkbox" checked><span class="hint">Государственная платформа закупок (44-ФЗ и 223-ФЗ).</span></label>
-<label class="field"><span class="field-title">KomTender — включен</span><input id="kt-enabled" type="checkbox"><span class="hint">Мониторинг коммерческой платформы KomTender.</span></label>
-<label class="field"><span class="field-title">KomTender — режим</span><select id="kt-mode"><option value="web">Веб (без API-ключа, имитация браузера)</option><option value="api">API (нужны KOMTENDER_API_KEY и ID шаблона)</option></select><span class="hint">Веб-режим использует публичный поиск с паузами и случайным числом страниц.</span></label>
-<label class="field"><span class="field-title">KomTender — ID шаблона поиска (API)</span><input id="kt-template" type="number" min="0" placeholder="ID шаблона для режима API"></label>
-<label class="field"><span class="field-title">KomTender — поисковые фразы</span><textarea id="kt-terms" placeholder="поисковые фразы:&#10;реклама"></textarea><span class="hint">Для веб-режима используются эти фразы; если пусто — берутся общие поисковые фразы.</span></label>
-<div class="two"><label class="field"><span class="field-title">KomTender — пауза мин., сек</span><input id="kt-delay-min" type="number" min="0" max="120" step="0.5"></label><label class="field"><span class="field-title">KomTender — пауза макс., сек</span><input id="kt-delay-max" type="number" min="0" max="120" step="0.5"></label></div>
-<div class="two"><label class="field"><span class="field-title">KomTender — страниц мин.</span><input id="kt-pages-min" type="number" min="1" max="50" step="1"></label><label class="field"><span class="field-title">KomTender — страниц макс.</span><input id="kt-pages-max" type="number" min="1" max="50" step="1"></label></div>
 <label class="field"><span class="field-title">Ростендер — включен</span><input id="rt-enabled" type="checkbox"><span class="hint">Мониторинг коммерческой платформы Ростендер (rostender.info) по шаблону поиска.</span></label>
 <label class="field"><span class="field-title">Ростендер — ID шаблона поиска (template_id)</span><input id="rt-template" type="number" min="0" placeholder="ID шаблона для режима API"></label>
 </div></details>
@@ -68,8 +62,8 @@
   </main>
   <script>
     const byId = id => document.getElementById(id);
-    const PLATFORM_LABELS = {eis:'ЕИС', kommtender:'KomTender', rostender:'Ростендер'};
-    const LINK_HOSTS = ['zakupki.gov.ru', 'komtender.ru', 'rostender.info'];
+    const PLATFORM_LABELS = {eis:'ЕИС', rostender:'Ростендер'};
+    const LINK_HOSTS = ['zakupki.gov.ru', 'rostender.info'];
     let results = [];
     let basket = {};
     let basketStatuses = {analysis:'На анализ', participate:'Участвуем', decline:'Не участвуем'};
@@ -100,19 +94,10 @@
       const platforms = c.platforms || {};
       const eis = platforms.eis || {};
       byId('eis-enabled').checked = !!eis.enabled;
-      const kt = platforms.kommtender || {};
-      byId('kt-enabled').checked = !!kt.enabled;
-      byId('kt-mode').value = kt.mode || 'web';
-      byId('kt-template').value = kt.template_id ?? '';
-      byId('kt-terms').value = (kt.search_terms || []).join('\n');
-      byId('kt-delay-min').value = kt.delay_min_sec ?? 2;
-      byId('kt-delay-max').value = kt.delay_max_sec ?? 6;
-      byId('kt-pages-min').value = kt.pages_min ?? 1;
-      byId('kt-pages-max').value = kt.pages_max ?? (kt.max_pages ?? 2);
       const rt = platforms.rostender || {};
       byId('rt-enabled').checked = !!rt.enabled;
       byId('rt-template').value = rt.template_id ?? '';
-      const activePlatforms = ['eis', 'kommtender', 'rostender'].filter(name => (platforms[name] || {}).enabled);
+      const activePlatforms = ['eis', 'rostender'].filter(name => (platforms[name] || {}).enabled);
       const activeLabels = activePlatforms.map(name => PLATFORM_LABELS[name]).join(' · ');
       const eisExtra = (platforms.eis || {}).enabled ? ' · 44-ФЗ и 223-ФЗ' : '';
       byId('status-detail').textContent = activePlatforms.length ? `${activeLabels}${eisExtra}` : 'Площадки не выбраны';
@@ -133,7 +118,6 @@
           max_pages_per_query: Number(byId('pages').value), max_assessments_per_run: Number(byId('limit').value),
           platforms: {
             eis: { enabled: byId('eis-enabled').checked },
-            komtender: { enabled: byId('kt-enabled').checked, mode: byId('kt-mode').value, template_id: byId('kt-template').value.trim() || null, search_terms: lines(byId('kt-terms').value), delay_min_sec: Number(byId('kt-delay-min').value || 2), delay_max_sec: Number(byId('kt-delay-max').value || 6), pages_min: Number(byId('kt-pages-min').value || 1), pages_max: Number(byId('kt-pages-max').value || 2), max_pages: Number(byId('kt-pages-max').value || 2) },
             rostender: { enabled: byId('rt-enabled').checked, template_id: byId('rt-template').value.trim() || null }
           }
         }, api_key: byId('api-key').value.trim()

@@ -2,7 +2,6 @@ import argparse
 import hashlib
 import json
 import os
-import random
 import re
 import sqlite3
 import sys
@@ -22,7 +21,7 @@ from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 from filelock import FileLock, Timeout
 
-import kommtender
+import rostender
 
 BASE = Path(__file__).resolve().parent
 EIS_URL = "https://zakupki.gov.ru/epz/order/extendedsearch/results.html"
@@ -34,15 +33,9 @@ USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTM
 MOSCOW = timezone(timedelta(hours=3))
 
 PLATFORM_EIS = "eis"
-PLATFORM_KOMTENDER = "kommtender"
 PLATFORM_ROSTENDER = "rostender"
-ALL_PLATFORMS = (PLATFORM_EIS, PLATFORM_KOMTENDER, PLATFORM_ROSTENDER)
+ALL_PLATFORMS = (PLATFORM_EIS, PLATFORM_ROSTENDER)
 PLATFORM_MODES = {"api", "web"}
-WEB_USER_AGENTS = [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36 Edg/125.0.0.0",
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:126.0) Gecko/20100101 Firefox/126.0",
-]
 
 
 def text(element):
@@ -187,46 +180,7 @@ def validate_config(config, dry_run=False):
         if not isinstance(enabled, bool):
             raise ValueError(f"platforms.{name}.enabled должен быть true или false")
         p["enabled"] = enabled
-        if name == PLATFORM_KOMTENDER:
-            mode = str(p.get("mode", "api")).strip().lower()
-            if mode not in PLATFORM_MODES:
-                raise ValueError(f"platforms.{name}.mode должен быть 'api' или 'web'")
-            p["mode"] = mode
-            template_id = p.get("template_id")
-            if template_id is not None and template_id != "":
-                try:
-                    p["template_id"] = int(template_id)
-                except (ValueError, TypeError) as exc:
-                    raise ValueError(f"platforms.{name}.template_id должен быть целым числом") from exc
-            else:
-                p["template_id"] = None
-            terms = p.get("search_terms", [])
-            if not isinstance(terms, list) or any(not isinstance(x, str) or not x.strip() for x in terms):
-                p["search_terms"] = []
-            else:
-                p["search_terms"] = list(dict.fromkeys(x.strip() for x in terms))
-            max_pages = p.get("max_pages", 2)
-            if type(max_pages) is not int or not 1 <= max_pages <= 50:
-                raise ValueError(f"platforms.{name}.max_pages должен быть целым числом от 1 до 50")
-            p["max_pages"] = max_pages
-            for key, default in (("delay_min_sec", 2.0), ("delay_max_sec", 6.0), ("pages_min", 1), ("pages_max", max_pages)):
-                value = p.get(key, default)
-                if key.startswith("delay"):
-                    try:
-                        value = float(value)
-                    except (TypeError, ValueError) as exc:
-                        raise ValueError(f"platforms.{name}.{key} должен быть числом") from exc
-                    if not 0 <= value <= 120:
-                        raise ValueError(f"platforms.{name}.{key} должен быть от 0 до 120")
-                else:
-                    if type(value) is not int or not 1 <= value <= 50:
-                        raise ValueError(f"platforms.{name}.{key} должен быть целым числом от 1 до 50")
-                p[key] = value
-            if p["delay_min_sec"] > p["delay_max_sec"]:
-                raise ValueError(f"platforms.{name}.delay_min_sec не может быть больше delay_max_sec")
-            if p["pages_min"] > p["pages_max"]:
-                raise ValueError(f"platforms.{name}.pages_min не может быть больше pages_max")
-        elif name == PLATFORM_ROSTENDER:
+        if name == PLATFORM_ROSTENDER:
             mode = str(p.get("mode", "api")).strip().lower()
             if mode not in PLATFORM_MODES:
                 raise ValueError(f"platforms.{name}.mode должен быть 'api' или 'web'")
@@ -268,13 +222,13 @@ def validate_config(config, dry_run=False):
 def eligible(tender, config, today):
     status = tender["status"].casefold()
     platform = tender.get("platform", PLATFORM_EIS)
-    # KomTender и Ростендер отдают русские этапы закупки, поэтому строгий фильтр
-    # ЕИС «подача заявок» к ним не применяется. Для Ростендера участвовать можно
+    # Ростендер отдаёт русские этапы закупки, поэтому строгий фильтр ЕИС
+    # «подача заявок» к нему не применяется. Для Ростендера участвовать можно
     # только на этапе «Приём заявок».
     if platform == PLATFORM_ROSTENDER:
         if status and status != "приём заявок":
             return False
-    elif status and status != "подача заявок" and platform != PLATFORM_KOMTENDER:
+    elif status and status != "подача заявок":
         return False
     if tender["deadline"]:
         try:
@@ -333,34 +287,6 @@ def _tag_platform(cards: list, platform: str) -> list:
     return cards
 
 
-def human_pause(delay_min_sec, delay_max_sec, reason=""):
-    delay = random.uniform(float(delay_min_sec), float(delay_max_sec))
-    if delay <= 0:
-        return
-    if reason:
-        print(f"{reason} Пауза {delay:.1f} сек.", flush=True)
-    time.sleep(delay)
-
-
-def random_page_count(pages_min, pages_max, hard_max):
-    low = max(1, int(pages_min))
-    high = min(int(pages_max), int(hard_max))
-    if low > high:
-        low = high
-    return random.randint(low, high) if low < high else low
-
-
-def web_headers():
-    return {
-        "User-Agent": random.choice(WEB_USER_AGENTS),
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "ru-RU,ru;q=0.9,en-US;q=0.7,en;q=0.6",
-        "Cache-Control": "no-cache",
-        "Pragma": "no-cache",
-        "Upgrade-Insecure-Requests": "1",
-    }
-
-
 def fetch_eis_cards(session, config) -> list:
     cards = []
     for term in config["search_terms"]:
@@ -370,42 +296,6 @@ def fetch_eis_cards(session, config) -> list:
             print(f"Получено карточек: {len(page_cards)}", flush=True)
             cards.extend(_tag_platform(page_cards, PLATFORM_EIS))
     return cards
-
-
-def fetch_kommtender_cards(session, config) -> list:
-    kt = config["platforms"][PLATFORM_KOMTENDER]
-    mode = kt.get("mode", "api")
-    if mode == "web":
-        terms = kt.get("search_terms") or config.get("search_terms") or []
-        if not terms:
-            print("Предупреждение: для KomTender (web) не указаны поисковые фразы; пропускаем.", file=sys.stderr)
-            return []
-        pages = random_page_count(kt.get("pages_min", 1), kt.get("pages_max", kt.get("max_pages", 2)), kt.get("max_pages", 2))
-        print(f"KomTender (web): фраз {len(terms)}, страниц на фразу до {pages} (случайный выбор)", flush=True)
-        cards = kommtender.fetch_tenders_web(
-            session,
-            terms,
-            pages,
-            delay_min_sec=kt.get("delay_min_sec", 2.0),
-            delay_max_sec=kt.get("delay_max_sec", 6.0),
-            user_agents=WEB_USER_AGENTS,
-        )
-        print(f"Получено карточек: {len(cards)}", flush=True)
-        return _tag_platform(cards, PLATFORM_KOMTENDER)
-
-    api_key = os.environ.get("KOMTENDER_API_KEY", "").strip()
-    if not api_key:
-        print("Предупреждение: KOMTENDER_API_KEY не задан; для режима API укажите ключ или переключите KomTender в режим web.", file=sys.stderr)
-        return []
-    template_id = kt.get("template_id")
-    if not template_id:
-        print("Предупреждение: не указан template_id для KomTender (API); пропускаем.", file=sys.stderr)
-        return []
-    max_pages = kt.get("max_pages", 2)
-    print(f"KomTender (API): шаблон {template_id}, страниц до {max_pages}", flush=True)
-    cards = kommtender.fetch_tenders_by_template(session, api_key, template_id, max_pages)
-    print(f"Получено карточек: {len(cards)}", flush=True)
-    return _tag_platform(cards, PLATFORM_KOMTENDER)
 
 
 def fetch_rostender_cards(session, config) -> list:
@@ -430,7 +320,7 @@ def fetch_rostender_cards(session, config) -> list:
     print(f"Ростендер (API): шаблон {template_id}, страниц до {max_pages}", flush=True)
 
     try:
-        cards = kommtender.fetch_rostender_tenders_by_template(session, api_key, template_id, max_pages)
+        cards = rostender.fetch_rostender_tenders_by_template(session, api_key, template_id, max_pages)
         print(f"Получено карточек: {len(cards)}", flush=True)
         return _tag_platform(cards, PLATFORM_ROSTENDER)
     except Exception as e:
@@ -440,7 +330,6 @@ def fetch_rostender_cards(session, config) -> list:
 
 PLATFORM_FETCHERS = {
     PLATFORM_EIS: fetch_eis_cards,
-    PLATFORM_KOMTENDER: fetch_kommtender_cards,
     PLATFORM_ROSTENDER: fetch_rostender_cards,
 }
 
@@ -578,7 +467,6 @@ def assess(session, tender, config, api_key):
 
 PLATFORM_NAMES = {
     PLATFORM_EIS: "ЕИС",
-    PLATFORM_KOMTENDER: "KomTender",
     PLATFORM_ROSTENDER: "Ростендер",
 }
 
@@ -641,26 +529,21 @@ def run(config, dry_run, secrets, state_path):
             if tender["number"] in seen:
                 continue
             seen.add(tender["number"])
-            # Короткие карточки KomTender и Ростендер (API) не содержат объекта
-            # закупки и заказчика. Без них отбор невозможен: assess() сразу вернёт
+            # Короткие карточки Ростендера (API) не содержат объекта закупки и
+            # заказчика. Без них отбор невозможен: assess() сразу вернёт
             # "uncertain", не вызывая модель. Дозагружаем полную карточку, но не
             # больше лимита оценок за запуск, чтобы не тратить лишние запросы.
             platform = tender.get("platform")
             short_card = not (tender.get("title") or "").strip() or not (tender.get("customer") or "").strip()
-            if platform in (PLATFORM_KOMTENDER, PLATFORM_ROSTENDER) and short_card:
+            if platform == PLATFORM_ROSTENDER and short_card:
                 if state and state.execute("SELECT 1 FROM results WHERE number = ?", (tender["number"],)).fetchone():
                     continue
                 if enriched >= config["max_assessments_per_run"]:
                     limit_reached = True
                     break
-                if platform == PLATFORM_ROSTENDER:
-                    api_key = os.environ.get("ROSTENDER_API_KEY", "").strip()
-                    enricher = kommtender.enrich_rostender_tender
-                    label = "Ростендер"
-                else:
-                    api_key = os.environ.get("KOMTENDER_API_KEY", "").strip()
-                    enricher = kommtender.enrich_tender
-                    label = "KomTender"
+                api_key = os.environ.get("ROSTENDER_API_KEY", "").strip()
+                enricher = rostender.enrich_rostender_tender
+                label = "Ростендер"
                 if not api_key:
                     # Без ключа остаётся только то, что удалось разобрать из короткой карточки.
                     tender["customer"] = tender.get("customer") or tender.get("place", "")
@@ -776,8 +659,8 @@ def main(argv=None):
         return 0
     try:
         config = read_config(args.config, args.dry_run)
-        # .env нужен и для пробного запуска: без него KomTender не видит API-ключ
-        # и молча возвращает ноль карточек.
+        # .env нужен и для пробного запуска: без него Ростендер не видит
+        # API-ключ и молча возвращает ноль карточек.
         load_dotenv(BASE / ".env")
         secrets = {}
         if not args.dry_run:
