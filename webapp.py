@@ -629,6 +629,12 @@ def export_basket():
 
     files = sorted(str(path.relative_to(folder)) for path in folder.rglob("*") if path.is_file())
     zip_path = shutil.make_archive(str(folder), "zip", str(folder))
+
+    # Корзина очищается после успешного формирования пакета:
+    # выгруженные кандидаты больше не должны попадать в следующую выгрузку.
+    with closing(_basket_connection()) as connection, connection:
+        connection.execute("DELETE FROM basket")
+
     return {"path": str(folder), "zip": str(zip_path), "stamp": stamp, "files": files, "docs": docs}
 
 
